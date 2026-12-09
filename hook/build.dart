@@ -1,48 +1,78 @@
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
+import 'package:rusttest4/src/hook/native_build.dart';
 import 'package:hooks/hooks.dart';
 
 /// Запускается сам при flutter run / flutter build / flutter test.
-/// Собирает native/ через cargo под нужную платформу и отдаёт библиотеку Flutter.
+///
+/// Откуда берётся библиотека (`source` в pubspec.yaml, по умолчанию auto):
+///   auto     — native/prebuilt/<таргет>/, если он есть и свежий; иначе cargo
+///   prebuilt — только native/prebuilt/, без cargo (ошибка, если нет или устарел)
+///   build    — всегда cargo
+///
+/// pubspec.yaml:
+///   hooks:
+///     user_defines:
+///       ffi_hello:
+///         source: build
 void main(List<String> args) async {
   await build(args, (input, output) async {
     if (!input.config.buildCodeAssets) return;
 
     final code = input.config.code;
     final nativeDir = input.packageRoot.resolve('native/');
-    final targetDir = input.outputDirectoryShared.resolve('cargo/');
-    final rustTarget = _rustTarget(code);
+    final name = targetName(code);
+    final source = input.userDefines['source'] as String? ?? 'auto';
+    if (!const {'auto', 'prebuilt', 'build'}.contains(source)) {
+      throw ArgumentError('source: $source — допустимо auto, prebuilt, build');
+    }
 
-    final result = await Process.run(
-      'cargo',
-      [
-        'build',
-        '--release',
-        '--target', rustTarget,
-        '--target-dir', targetDir.toFilePath(),
-      ],
-      workingDirectory: nativeDir.toFilePath(),
-      environment: _cargoEnvironment(code, rustTarget),
-    );
-    if (result.exitCode != 0) {
-      throw Exception('cargo build failed:\n${result.stdout}\n${result.stderr}');
+    final prebuilt = source == 'build'
+        ? (file: null, problem: null)
+        : findPrebuilt(nativeDir, name);
+
+    final File library;
+    if (prebuilt.file != null) {
+      library = prebuilt.file!;
+    } else if (source == 'prebuilt') {
+      throw StateError(
+        '${prebuilt.problem}. Соберите: dart tool/build_native.dart $name',
+      );
+    } else {
+      try {
+        library = await cargoBuild(
+          nativeDir: nativeDir,
+          name: name,
+          targetDir: input.outputDirectoryShared.resolve('cargo/'),
+          environment: _cargoEnvironment(code, nativeTargets[name]!.$2),
+        );
+      } on ProcessException {
+        // cargo не установлен.
+        throw StateError(
+          '${prebuilt.problem ?? 'source: build'}, а cargo не найден. '
+          'Установите Rust (https://rustup.rs) или возьмите свежий native/prebuilt/.',
+        );
+      }
     }
 
     output.assets.code.add(
       CodeAsset(
         package: input.packageName,
-        // = путь файла привязок внутри lib/, поэтому @DefaultAsset не нужен.
         name: 'native',
         linkMode: DynamicLoadingBundled(),
-        file: targetDir.resolve(
-          '$rustTarget/release/${code.targetOS.dylibFileName('native')}',
-        ),
+        file: library.uri,
       ),
     );
 
-    // Пересобирать, когда меняются эти файлы.
+    // Пересобирать, когда меняются эти файлы. Несуществующий файл hook-runner
+    // считает «только что изменённым» и перезапускает hook при каждой сборке,
+    // поэтому добавляем только то, что есть. Папку prebuilt/ создаём, чтобы
+    // заметить, когда в ней появится новый таргет.
+    final prebuiltRoot = Directory.fromUri(nativeDir.resolve('prebuilt/'))
+      ..createSync(recursive: true);
     output.dependencies.addAll([
+      prebuiltRoot.uri,
       nativeDir.resolve('Cargo.toml'),
       nativeDir.resolve('build.rs'),
       ...Directory.fromUri(nativeDir.resolve('src/'))
@@ -50,38 +80,13 @@ void main(List<String> args) async {
           .whereType<File>()
           .where((f) => f.path.endsWith('.rs'))
           .map((f) => f.uri),
+      if (Directory.fromUri(prebuiltDir(nativeDir, name)).existsSync())
+        prebuiltDir(nativeDir, name),
+      for (final f in ['build.json', libraryFileName(code.targetOS)])
+        if (File.fromUri(prebuiltDir(nativeDir, name).resolve(f)).existsSync())
+          prebuiltDir(nativeDir, name).resolve(f),
     ]);
   });
-}
-
-String _rustTarget(CodeConfig code) {
-  final os = code.targetOS;
-  final arch = code.targetArchitecture;
-  if (os == OS.android) {
-    if (arch == Architecture.arm64) return 'aarch64-linux-android';
-    if (arch == Architecture.arm) return 'armv7-linux-androideabi';
-    if (arch == Architecture.x64) return 'x86_64-linux-android';
-  }
-  if (os == OS.iOS) {
-    final simulator = code.iOS.targetSdk == IOSSdk.iPhoneSimulator;
-    if (arch == Architecture.arm64) {
-      return simulator ? 'aarch64-apple-ios-sim' : 'aarch64-apple-ios';
-    }
-    if (arch == Architecture.x64) return 'x86_64-apple-ios';
-  }
-  if (os == OS.macOS) {
-    if (arch == Architecture.arm64) return 'aarch64-apple-darwin';
-    if (arch == Architecture.x64) return 'x86_64-apple-darwin';
-  }
-  if (os == OS.windows) {
-    if (arch == Architecture.x64) return 'x86_64-pc-windows-msvc';
-    if (arch == Architecture.arm64) return 'aarch64-pc-windows-msvc';
-  }
-  if (os == OS.linux) {
-    if (arch == Architecture.x64) return 'x86_64-unknown-linux-gnu';
-    if (arch == Architecture.arm64) return 'aarch64-unknown-linux-gnu';
-  }
-  throw UnsupportedError('Rust target for $os $arch is not configured');
 }
 
 Map<String, String> _cargoEnvironment(CodeConfig code, String rustTarget) {
@@ -89,7 +94,8 @@ Map<String, String> _cargoEnvironment(CodeConfig code, String rustTarget) {
   switch (code.targetOS) {
     case OS.android:
       // Линкер из NDK, который Flutter уже нашёл.
-      final key = 'CARGO_TARGET_${rustTarget.toUpperCase().replaceAll('-', '_')}_LINKER';
+      final key =
+          'CARGO_TARGET_${rustTarget.toUpperCase().replaceAll('-', '_')}_LINKER';
       env[key] = _androidLinker(code, rustTarget);
     case OS.iOS:
       env['IPHONEOS_DEPLOYMENT_TARGET'] = _version(code.iOS.deploymentVersion);
