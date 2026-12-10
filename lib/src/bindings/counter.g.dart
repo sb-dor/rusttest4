@@ -9,7 +9,7 @@ import 'dart:ffi' as ffi;
 
 /// Прибавляет `delta` и возвращает новое значение.
 @ffi.Native<ffi.Int64 Function(ffi.Int64)>()
-external int counter_add(int delta);
+external int counter_add_renamed(int delta);
 
 /// Сбрасывает счётчик в 0 и возвращает 0.
 @ffi.Native<ffi.Int64 Function()>()

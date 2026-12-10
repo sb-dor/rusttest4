@@ -2,7 +2,7 @@ name: rusttest4
 description: "A new Flutter project."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
-publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+publish_to: "none" # Remove this line if you wish to publish to pub.dev
 
 # The following defines the version and build number for your application.
 # A version number is three numbers separated by dots, like 1.2.43
@@ -55,9 +55,22 @@ dev_dependencies:
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
+# This way, you're telling the app to use the compiled libraries from the `prebuilt` folder every time you run it.
+# So first, you have to generate those libraries.
+# Imagine you have a friend who doesn't have Rust installed on their machine. You generate the libraries in advance and set:
+# 
+# `source: prebuilt`
+# 
+# This way, your friend can run, build, and debug the Flutter app without having Rust installed.
+# That's why you need to build the libraries for those targets on your machine first. The commands you use will put the compiled libraries inside the `/prebuilt` folder.
+# Take a look at Section 12 in `flutter-rust-ffigen-start.en.md`.
+hooks:
+  user_defines:
+    rusttest4:
+      source: prebuilt
+
 # The following section is specific to Flutter packages.
 flutter:
-
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.

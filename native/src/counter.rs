@@ -5,7 +5,7 @@ static COUNTER: AtomicI64 = AtomicI64::new(0);
 
 /// Прибавляет `delta` и возвращает новое значение.
 #[unsafe(no_mangle)]
-pub extern "C" fn counter_add(delta: i64) -> i64 {
+pub extern "C" fn counter_add_renamed(delta: i64) -> i64 {
     COUNTER.fetch_add(delta, Ordering::SeqCst) + delta
 }
 
@@ -29,8 +29,8 @@ mod tests {
     #[test]
     fn add_and_reset() {
         counter_reset();
-        assert_eq!(counter_add(5), 5);
-        assert_eq!(counter_add(-2), 3);
+        assert_eq!(counter_add_renamed(5), 5);
+        assert_eq!(counter_add_renamed(-2), 3);
         assert_eq!(counter_value(), 3);
         assert_eq!(counter_reset(), 0);
     }

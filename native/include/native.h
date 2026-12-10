@@ -36,7 +36,7 @@ void native_free_string(char *s);
 /**
  * Прибавляет `delta` и возвращает новое значение.
  */
-int64_t counter_add(int64_t delta);
+int64_t counter_add_renamed(int64_t delta);
 
 /**
  * Сбрасывает счётчик в 0 и возвращает 0.
