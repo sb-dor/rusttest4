@@ -249,11 +249,11 @@ cargo --version && cbindgen --version && flutter --version
 ## 2. Создать проект
 
 ```bash
-flutter create --org dev.example ffi_hello
+flutter create --org dev.example rusttest4
 ```
 
 ```bash
-cd ffi_hello
+cd rusttest4
 ```
 
 Зависимости. `ffi` нужен для строк и `calloc`, `hooks` и `code_assets` для сборки Rust, а `ffigen` ставится только в dev, потому что нужен только вам для генерации:
@@ -283,7 +283,7 @@ printf '\n# Rust\n/native/target/\n' >> .gitignore
 Итоговая структура (Flutter-папки `android/ ios/ macos/ ...` не показаны):
 
 ```
-ffi_hello/
+rusttest4/
 ├── native/
 │   ├── Cargo.toml
 │   ├── build.rs
@@ -819,8 +819,8 @@ String _version(AppleVersion v) => '${v.major}.${v.minor}';
 ```
 
 Связь hook-а и Dart:
-- В файле привязок нет `@DefaultAsset`, поэтому Dart ищет библиотеку по **URI самого файла**: `package:ffi_hello/src/native_bindings.g.dart`.
-- `CodeAsset(package: 'ffi_hello', name: 'src/native_bindings.g.dart')` даёт ровно этот id.
+- В файле привязок нет `@DefaultAsset`, поэтому Dart ищет библиотеку по **URI самого файла**: `package:rusttest4/src/native_bindings.g.dart`.
+- `CodeAsset(package: 'rusttest4', name: 'src/native_bindings.g.dart')` даёт ровно этот id.
 - Если имена разойдутся, при первом вызове будет ошибка `Couldn't resolve native function ... No asset with id`.
 
 Теперь сгенерируйте C-заголовок и Dart-привязки:
@@ -927,8 +927,8 @@ class _HomePageState extends State<HomePage> {
 `flutter test` тоже запускает hook, поэтому тесты вызывают настоящий Rust.
 
 ```dart
-import 'package:ffi_hello/main.dart';
-import 'package:ffi_hello/src/native.dart';
+import 'package:rusttest4/main.dart';
+import 'package:rusttest4/src/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -986,7 +986,7 @@ flutter build apk --debug
 Проверить, что библиотека попала в macOS-приложение и экспортирует функции:
 
 ```bash
-nm -gU build/macos/Build/Products/Debug/ffi_hello.app/Contents/Frameworks/native.framework/native | grep native_
+nm -gU build/macos/Build/Products/Debug/rusttest4.app/Contents/Frameworks/native.framework/native | grep native_
 ```
 
 ---
@@ -1023,7 +1023,7 @@ dart run tool/ffigen.dart
 | Ошибка или симптом | Причина | Решение |
 | --- | --- | --- |
 | `Running build hooks failed` при `dart run tool/ffigen.dart` | `dart run` сначала компилирует hook, а в нём ошибка | прочитать текст выше этой строки: там файл и строка ошибки |
-| `could not compile native` без подробностей | полный лог cargo лежит в файле | `.dart_tool/hooks_runner/ffi_hello/<hash>/stderr.txt` |
+| `could not compile native` без подробностей | полный лог cargo лежит в файле | `.dart_tool/hooks_runner/rusttest4/<hash>/stderr.txt` |
 | `target may not be installed` | нет Rust-таргета | `rustup target add <таргет>` (см. шаг 1); для iOS-симулятора нужны **оба**: `aarch64-apple-ios-sim` и `x86_64-apple-ios` |
 | `cargo build failed` … `can't find crate for std` … `the aarch64-linux-android target may not be installed` (сборка под Android) | не установлены Rust-таргеты для Android | `rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`. `flutter build apk` по умолчанию собирает все три архитектуры, поэтому ставьте сразу все. Ещё нужен NDK (шаг 1). После установки таргетов сборка и запуск на эмуляторе проверены |
 | `flutter build macos` (release) падает: `can't find crate for std` и подсказка `rustup target add x86_64-apple-darwin` | release для macOS собирается под arm64 и x86_64 сразу, а debug только под ваш Mac | `rustup target add x86_64-apple-darwin` (на Intel Mac: `aarch64-apple-darwin`) |
@@ -1173,7 +1173,7 @@ Future<void> main() async {
         dart: DartOutput(path: outDir.uri.resolve('$stem.g.dart')),
         // Все файлы ссылаются на ОДНУ библиотеку: тот же id, что в hook-е.
         style: const NativeExternalBindings(
-          assetId: 'package:ffi_hello/native',
+          assetId: 'package:rusttest4/native',
         ),
       ),
       visitors: [
@@ -1357,7 +1357,7 @@ flutter pub add crypto
 
 ### 12.2. `lib/src/hook/native_build.dart`: общий код hook-а и скрипта
 
-Лежит в `lib/`, чтобы его могли импортировать и `hook/build.dart`, и `tool/build_native.dart` (через `package:ffi_hello/...`). Так же сделано во frustbite и pixer (`lib/src/hook/`). Само приложение этот файл не импортирует.
+Лежит в `lib/`, чтобы его могли импортировать и `hook/build.dart`, и `tool/build_native.dart` (через `package:rusttest4/...`). Так же сделано во frustbite и pixer (`lib/src/hook/`). Само приложение этот файл не импортирует.
 
 Минимальные версии ОС (`iOSMinVersion`, `macOSMinVersion`) должны быть **не выше**, чем в проекте:
 - iOS: `IPHONEOS_DEPLOYMENT_TARGET` в `ios/Runner.xcodeproj/project.pbxproj` (в шаблоне Flutter 3.50 это 15.0);
@@ -1518,7 +1518,7 @@ void savePrebuilt(Uri nativeDir, String name, File library) {
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
-import 'package:ffi_hello/src/hook/native_build.dart';
+import 'package:rusttest4/src/hook/native_build.dart';
 import 'package:hooks/hooks.dart';
 
 /// Запускается сам при flutter run / flutter build / flutter test.
@@ -1531,7 +1531,7 @@ import 'package:hooks/hooks.dart';
 /// pubspec.yaml:
 ///   hooks:
 ///     user_defines:
-///       ffi_hello:
+///       rusttest4:
 ///         source: build
 void main(List<String> args) async {
   await build(args, (input, output) async {
@@ -1646,7 +1646,7 @@ import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
-import 'package:ffi_hello/src/hook/native_build.dart';
+import 'package:rusttest4/src/hook/native_build.dart';
 
 /// Собирает Rust заранее и кладёт в native/prebuilt/<таргет>/.
 ///
@@ -1917,7 +1917,7 @@ jobs:
 ```yaml
 hooks:
   user_defines:
-    ffi_hello:
+    rusttest4:
       source: prebuilt
 ```
 
@@ -2112,8 +2112,8 @@ class _CalcPageState extends State<CalcPage> {
 `test/calc_test.dart`
 
 ```dart
-import 'package:ffi_hello/calc_page.dart';
-import 'package:ffi_hello/src/calc.dart';
+import 'package:rusttest4/calc_page.dart';
+import 'package:rusttest4/src/calc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -2390,9 +2390,9 @@ class _WorkPageState extends State<WorkPage> {
 ```dart
 import 'dart:async';
 
-import 'package:ffi_hello/src/calc.dart';
-import 'package:ffi_hello/src/work.dart';
-import 'package:ffi_hello/work_page.dart';
+import 'package:rusttest4/src/calc.dart';
+import 'package:rusttest4/src/work.dart';
+import 'package:rusttest4/work_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

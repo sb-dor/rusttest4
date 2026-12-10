@@ -14,7 +14,7 @@ import 'package:hooks/hooks.dart';
 /// pubspec.yaml:
 ///   hooks:
 ///     user_defines:
-///       ffi_hello:
+///       rusttest4:
 ///         source: build
 void main(List<String> args) async {
   await build(args, (input, output) async {
