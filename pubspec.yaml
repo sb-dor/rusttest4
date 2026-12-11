@@ -52,15 +52,20 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   ffigen: ^23.0.0
 
+#
+#
+#
+#
+#
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
 # This way, you're telling the app to use the compiled libraries from the `prebuilt` folder every time you run it.
 # So first, you have to generate those libraries.
 # Imagine you have a friend who doesn't have Rust installed on their machine. You generate the libraries in advance and set:
-# 
+#
 # `source: prebuilt`
-# 
+#
 # This way, your friend can run, build, and debug the Flutter app without having Rust installed.
 # That's why you need to build the libraries for those targets on your machine first. The commands you use will put the compiled libraries inside the `/prebuilt` folder.
 # Take a look at Section 12 in `flutter-rust-ffigen-start.en.md`.
